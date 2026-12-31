@@ -67,6 +67,8 @@ namespace Kinel.VideoPlayer.V3.Udon.System.Sync
 
         private float _lastSyncCheckTime;
         private float _localTimeOffset = 0f;
+        private int _loadAttempt;
+        private float _loadStartedAt;
 
         public float LocalTimeOffset => _localTimeOffset;
 
@@ -314,10 +316,14 @@ namespace Kinel.VideoPlayer.V3.Udon.System.Sync
         {
             // 手動リロードやリトライ時は前回の Ready を引き継がない。
             if (IsRemoteLoad) _remoteLoadState = REMOTE_LOADING;
+            _loadAttempt++;
+            _loadStartedAt = Time.realtimeSinceStartup;
+            Log($"[LOAD #{_loadAttempt}] 読み込み開始 Owner={Networking.IsOwner(gameObject)} 時刻={Networking.GetServerTimeInSeconds():F3} 種別={controller.NowSelectedType} 再読み込み={controller.IsReloading}");
         }
 
         public override void OnKinelVideoReady()
         {
+            Log($"[LOAD #{_loadAttempt}] 準備完了 経過={Time.realtimeSinceStartup - _loadStartedAt:F3}s 状態={_syncedState}");
             if (!IsRemoteLoad)
             {
                 // 停止後に届いた古い Ready で再生を再開しない。
@@ -340,6 +346,7 @@ namespace Kinel.VideoPlayer.V3.Udon.System.Sync
 
         public override void OnKinelVideoStart()
         {
+            Log($"[LOAD #{_loadAttempt}] 再生開始 経過={Time.realtimeSinceStartup - _loadStartedAt:F3}s");
             Log(
                 $"OnKinelVideoStart: IsOwner={Networking.IsOwner(gameObject)}, IsRemoteAction={_isRemoteAction}, IsRemoteLoad={IsRemoteLoad}, SyncedState={_syncedState}, SyncedVideoStartGlobalTime={_syncedVideoStartGlobalTime}, frame={Time.frameCount}");
 
@@ -472,6 +479,7 @@ namespace Kinel.VideoPlayer.V3.Udon.System.Sync
 
         public override void OnKinelVideoError(VRC.SDK3.Components.Video.VideoError videoError)
         {
+            Log($"[LOAD #{_loadAttempt}] エラー={videoError} 経過={Time.realtimeSinceStartup - _loadStartedAt:F3}s");
             if (IsRemoteLoad)
             {
                 _remoteLoadState = controller.IsRetryExhausted() ? REMOTE_NONE : REMOTE_LOADING;

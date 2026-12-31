@@ -154,7 +154,7 @@ namespace Kinel.VideoPlayer.V3.Udon.System.Sync
         {
             if (!Networking.IsOwner(gameObject)) return;
             if (controller == null || _urls.Length == 0) return;
-            if (controller.IsReloading) return; // reloadに伴うStop()のOnKinelVideoEndではpop(次へ再生)しない
+            if (!controller.CanAutoAdvance) return;
 
             _urls = RemoveAtUrl(_urls, 0);
             _titles = RemoveAtString(_titles, 0);
