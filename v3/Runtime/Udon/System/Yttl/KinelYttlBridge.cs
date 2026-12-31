@@ -11,6 +11,7 @@ namespace Kinel.VideoPlayer.V3.Udon.Yttl
     {
         [SerializeField] private KinelPlayerController controller;
         [SerializeField] private YttlManager manager;
+        private VRCUrl _titleUrl;
 
         protected String author;
         protected String title;
@@ -49,16 +50,20 @@ namespace Kinel.VideoPlayer.V3.Udon.Yttl
 
         public override void OnKinelLoadUrl(VRCUrl url)
         {
-            manager.LoadData(controller.GetPlayingUrl(), this);
-        }
+            // ループ・再開時の Play 通知では取得しない。同じ動画の再読み込みでは表示だけ更新する。
+            if (_titleUrl != null && _titleUrl.Equals(url))
+            {
+                controller.OnKinelYttlDataLoaded();
+                return;
+            }
 
-        public override void OnKinelVideoPlay()
-        {
-            manager.LoadData(controller.GetPlayingUrl(), this);
+            _titleUrl = null;
+            manager.LoadData(url, this);
         }
 
         public void Yttl_OnDataLoaded()
         {
+            _titleUrl = string.IsNullOrEmpty(title) ? null : manager.url;
             controller.OnKinelYttlDataLoaded();
         }
     }

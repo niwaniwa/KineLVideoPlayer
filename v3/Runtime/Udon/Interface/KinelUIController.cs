@@ -411,8 +411,8 @@ namespace Kinel.VideoPlayer.V3.Udon.Interface
             inputField.SetUrl(VRCUrl.Empty);
             titleInputField.SetUrl(VRCUrl.Empty);
 
-            PlayMedia(url);
             ApplyTitleUI("");
+            PlayMedia(url);
         }
 
         private void PlayMedia(VRCUrl url)

@@ -35,7 +35,7 @@ namespace Kinel.VideoPlayer.V3.Udon.Yttl
         {
             if (listener != null && !VRCUrl.IsNullOrEmpty(url))
             {
-                LoadData(url, listener);
+                RequestData();
             }
         }
 
@@ -47,11 +47,26 @@ namespace Kinel.VideoPlayer.V3.Udon.Yttl
 
         public void LoadData(VRCUrl url, UdonSharpBehaviour listener)
         {
+            if (VRCUrl.IsNullOrEmpty(url)) return;
+            if (this.listener == listener && this.url != null && this.url.Equals(url)) return;
+
             this.url = url;
             this.listener = listener;
+            if (!parser.IsReady)
+            {
+                // 定義の準備ができたら、その時点での最新の URL だけを取得する。
+                parser.Manager = this;
+                return;
+            }
 
+            RequestData();
+        }
+
+        private void RequestData()
+        {
             if (!parser.TryGetSupportedHost(url.Get(), out var _discard))
             {
+                ClearListener();
                 LogWarning($"{_debugPrefix} ホストの確認失敗");
                 return;
             }
@@ -61,12 +76,13 @@ namespace Kinel.VideoPlayer.V3.Udon.Yttl
 
         public override void OnStringLoadSuccess(IVRCStringDownload result)
         {
+            // 曲の変更後に届いた古い応答で、現在のタイトルや取得先を上書きしない。
+            if (listener == null || url == null || !url.Equals(result.Url)) return;
             var data = result.Result;
 
-            var url = result.Url.Get();
-
-            if (!parser.TryGetSupportedHost(url, out var host))
+            if (!parser.TryGetSupportedHost(result.Url.Get(), out var host))
             {
+                ClearListener();
                 LogWarning($"{_debugPrefix} 未対応のホスト");
                 return;
             }
@@ -78,6 +94,7 @@ namespace Kinel.VideoPlayer.V3.Udon.Yttl
 
             if (!parser.TryGetValue(host, labels, out var resultDict))
             {
+                ClearListener();
                 LogWarning($"{_debugPrefix} 情報取得時エラー");
                 return;
             }
@@ -122,6 +139,8 @@ namespace Kinel.VideoPlayer.V3.Udon.Yttl
 
         public override void OnStringLoadError(IVRCStringDownload result)
         {
+            if (listener == null || url == null || !url.Equals(result.Url)) return;
+            ClearListener();
             LogWarning($"{_debugPrefix} 動画情報がダウンロードできない  Error: {result.Error} (ErrorCode: {result.ErrorCode})");
         }
 
