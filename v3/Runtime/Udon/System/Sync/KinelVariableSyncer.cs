@@ -55,7 +55,16 @@ namespace Kinel.VideoPlayer.V3.Udon.System.Sync
 
         // --- Local state ---
         private bool _isRemoteAction;
-        private bool _isRemoteLoad; // リモート起因のロード中フラグ (非同期対応用)
+
+        // Owner の同期状態とは別に、この端末での先読みの進捗を管理する。
+        private const int REMOTE_NONE = 0;
+        private const int REMOTE_PENDING = 1;
+        private const int REMOTE_LOADING = 2;
+        private const int REMOTE_READY = 3;
+        private const int REMOTE_STARTING = 4;
+        private int _remoteLoadState;
+        private bool IsRemoteLoad => _remoteLoadState != REMOTE_NONE;
+
         private float _lastSyncCheckTime;
         private float _localTimeOffset = 0f;
 
@@ -73,17 +82,13 @@ namespace Kinel.VideoPlayer.V3.Udon.System.Sync
             get => _syncedUrl;
             set
             {
+                if (_syncedUrl != null && _syncedUrl.Equals(value)) return;
                 _syncedUrl = value;
                 if (_syncedUrl == null || _syncedUrl.Equals(VRCUrl.Empty)) return;
                 if (Networking.IsOwner(gameObject)) return;
 
-                Log($"Remote URL received: {_syncedUrl}");
-                _isRemoteAction = true; // 同期コールバック用 LoadUrl -> OnKinelPostUrlInput をブロック
-                _isRemoteLoad = true; // 非同期コールバック用 OnKinelVideoPlay/Start をブロック
-                controller.NowSelectedType = (KinelMediaType)_syncedMediaType;
-                controller.LoadUrl(_syncedUrl);
-                _isRemoteAction = false; // 同期コールバック完了をチェック
-                // _isRemoteLoad はロード完了イベントまで保持
+                // 同じ同期データ内のメディア種別が確定してから読み込む。
+                _remoteLoadState = REMOTE_PENDING;
             }
         }
 
@@ -95,7 +100,8 @@ namespace Kinel.VideoPlayer.V3.Udon.System.Sync
                 _syncedVideoStartGlobalTime = value;
                 Log(
                     $"SyncedVideoStartGlobalTime setter: value={value}, IsOwner={Networking.IsOwner(gameObject)}, state={_syncedState}, IsPlaying={controller.IsPlaying()}, frame={Time.frameCount}");
-                if (Networking.IsOwner(gameObject)) return;
+                // ロード中は再生開始時の OnKinelVideoPlay / Start で位置を合わせる。
+                if (Networking.IsOwner(gameObject) || IsRemoteLoad) return;
 
                 if (!controller.IsStream())
                 {
@@ -127,13 +133,20 @@ namespace Kinel.VideoPlayer.V3.Udon.System.Sync
                     $"SyncedState setter: {oldState} -> {_syncedState}, IsOwner={Networking.IsOwner(gameObject)}, SyncedVideoStartGlobalTime={_syncedVideoStartGlobalTime}, frame={Time.frameCount}");
                 if (Networking.IsOwner(gameObject)) return;
 
-                if (_syncedState == STATE_PAUSED && oldState == STATE_PLAYING)
+                if (_syncedState == STATE_LOADING && oldState != STATE_LOADING)
                 {
+                    // 同じ URL を再度指定すると SyncedUrl の変更通知が来ない。
+                    _remoteLoadState = REMOTE_PENDING;
+                }
+                else if (_syncedState == STATE_PAUSED && oldState == STATE_PLAYING)
+                {
+                    if (IsRemoteLoad && _remoteLoadState != REMOTE_STARTING) return;
+                    _remoteLoadState = REMOTE_NONE;
                     _isRemoteAction = true;
                     controller.NowSelectedMediaModule.Pause();
                     _isRemoteAction = false;
                 }
-                else if (_syncedState == STATE_PLAYING && oldState == STATE_PAUSED)
+                else if (_syncedState == STATE_PLAYING && oldState == STATE_PAUSED && !IsRemoteLoad)
                 {
                     _isRemoteAction = true;
                     controller.NowSelectedMediaModule.Play();
@@ -150,6 +163,7 @@ namespace Kinel.VideoPlayer.V3.Udon.System.Sync
                 }
                 else if (_syncedState == STATE_IDLE && oldState != STATE_IDLE)
                 {
+                    _remoteLoadState = REMOTE_NONE;
                     _isRemoteAction = true;
                     controller.ResetMedia();
                     _isRemoteAction = false;
@@ -287,6 +301,7 @@ namespace Kinel.VideoPlayer.V3.Udon.System.Sync
         public override void OnKinelPostUrlInput(VRCUrl url)
         {
             if (_isRemoteAction) return;
+            _remoteLoadState = REMOTE_NONE;
             if (!EnsureOwnership()) return;
 
             SyncedUrl = url;
@@ -295,24 +310,44 @@ namespace Kinel.VideoPlayer.V3.Udon.System.Sync
             RequestSerialization();
         }
 
+        public override void OnKinelLoadUrl(VRCUrl url)
+        {
+            // 手動リロードやリトライ時は前回の Ready を引き継がない。
+            if (IsRemoteLoad) _remoteLoadState = REMOTE_LOADING;
+        }
+
+        public override void OnKinelVideoReady()
+        {
+            if (!IsRemoteLoad)
+            {
+                // 停止後に届いた古い Ready で再生を再開しない。
+                if (_syncedState == STATE_IDLE && !Networking.IsOwner(gameObject) && !controller.IsReloading)
+                    controller.DeferPlayOnReady();
+                return;
+            }
+
+            if (_remoteLoadState == REMOTE_LOADING && _syncedState == STATE_PLAYING)
+            {
+                _remoteLoadState = REMOTE_STARTING;
+                return;
+            }
+
+            // 先読みは維持し、Owner の再生開始が届くまで映像・音声を進めない。
+            controller.DeferPlayOnReady();
+            if (_remoteLoadState == REMOTE_LOADING)
+                _remoteLoadState = Networking.IsOwner(gameObject) ? REMOTE_NONE : REMOTE_READY;
+        }
+
         public override void OnKinelVideoStart()
         {
             Log(
-                $"OnKinelVideoStart: IsOwner={Networking.IsOwner(gameObject)}, IsRemoteAction={_isRemoteAction}, IsRemoteLoad={_isRemoteLoad}, SyncedState={_syncedState}, SyncedVideoStartGlobalTime={_syncedVideoStartGlobalTime}, frame={Time.frameCount}");
+                $"OnKinelVideoStart: IsOwner={Networking.IsOwner(gameObject)}, IsRemoteAction={_isRemoteAction}, IsRemoteLoad={IsRemoteLoad}, SyncedState={_syncedState}, SyncedVideoStartGlobalTime={_syncedVideoStartGlobalTime}, frame={Time.frameCount}");
 
             if (_isRemoteAction) return;
 
-            if (_isRemoteLoad)
+            if (IsRemoteLoad)
             {
-                if (!controller.IsStream() && _syncedState == STATE_PLAYING)
-                {
-                    float expected = CalcExpectedPosition();
-                    float duration = controller.GetDuration();
-                    controller.SetTime(Mathf.Clamp(expected, 0, duration));
-                    Log($"Remote load seek: expected={expected:F2}, duration={duration:F2}");
-                }
-
-                SendCustomEventDelayedFrames(nameof(_ClearRemoteLoad), 1);
+                SyncRemoteStart();
                 return;
             }
 
@@ -348,7 +383,7 @@ namespace Kinel.VideoPlayer.V3.Udon.System.Sync
         public override void OnKinelVideoPlay()
         {
             Log(
-                $"OnKinelVideoPlay: IsOwner={Networking.IsOwner(gameObject)}, IsRemoteAction={_isRemoteAction}, IsRemoteLoad={_isRemoteLoad}, SyncedState={_syncedState}, SyncedVideoStartGlobalTime={_syncedVideoStartGlobalTime}, frame={Time.frameCount}");
+                $"OnKinelVideoPlay: IsOwner={Networking.IsOwner(gameObject)}, IsRemoteAction={_isRemoteAction}, IsRemoteLoad={IsRemoteLoad}, SyncedState={_syncedState}, SyncedVideoStartGlobalTime={_syncedVideoStartGlobalTime}, frame={Time.frameCount}");
 
             if (_isRemoteAction)
             {
@@ -356,22 +391,15 @@ namespace Kinel.VideoPlayer.V3.Udon.System.Sync
                 return;
             }
 
-            if (_isRemoteLoad)
+            if (IsRemoteLoad)
             {
-                // Start/Play 両方でシーク (重複実行は問題なし。状態非依存のため)
-                if (!controller.IsStream() && _syncedState == STATE_PLAYING)
-                {
-                    float expected = CalcExpectedPosition();
-                    float duration = controller.GetDuration();
-                    controller.SetTime(Mathf.Clamp(expected, 0, duration));
-                    Log($"Remote load seek (from Play): expected={expected:F2}, duration={duration:F2}");
-                }
-
-                SendCustomEventDelayedFrames(nameof(_ClearRemoteLoad), 1);
+                SyncRemoteStart();
                 return;
             }
 
             if (controller.IsReloading) return;
+            // Handler.Play の直接通知より遅れて届く SDK の OnVideoPlay では所有権を取らない。
+            if (!Networking.IsOwner(gameObject) && SyncedState == STATE_PLAYING) return;
 
             EnsureOwnership();
 
@@ -444,10 +472,9 @@ namespace Kinel.VideoPlayer.V3.Udon.System.Sync
 
         public override void OnKinelVideoError(VRC.SDK3.Components.Video.VideoError videoError)
         {
-            if (_isRemoteLoad && controller.IsRetryExhausted())
+            if (IsRemoteLoad)
             {
-                _isRemoteLoad = false;
-                Log("Remote load flag cleared (retries exhausted)");
+                _remoteLoadState = controller.IsRetryExhausted() ? REMOTE_NONE : REMOTE_LOADING;
             }
 
             if (_isRemoteAction) return;
@@ -572,9 +599,50 @@ namespace Kinel.VideoPlayer.V3.Udon.System.Sync
 
         #region VRChat Callbacks
 
+        public override void OnDeserialization()
+        {
+            if (Networking.IsOwner(gameObject)) return;
+
+            // 各 setter 内では URL・メディア種別・開始時刻・再生状態の受信順が保証されない。
+            if (_remoteLoadState == REMOTE_PENDING)
+            {
+                if (_syncedState == STATE_IDLE || _syncedUrl == null || _syncedUrl.Equals(VRCUrl.Empty))
+                {
+                    _remoteLoadState = REMOTE_NONE;
+                    return;
+                }
+
+                Log($"Remote URL received: {_syncedUrl}");
+                _remoteLoadState = REMOTE_LOADING;
+                _isRemoteAction = true;
+                controller.NowSelectedType = (KinelMediaType)_syncedMediaType;
+                controller.LoadUrl(_syncedUrl);
+                _isRemoteAction = false;
+            }
+            else if (_remoteLoadState == REMOTE_READY && _syncedState == STATE_PLAYING)
+            {
+                _remoteLoadState = REMOTE_STARTING;
+                controller.NowSelectedMediaModule.Play();
+            }
+        }
+
         public override void OnOwnershipTransferred(VRCPlayerApi player)
         {
             if (!player.isLocal) return;
+
+            if (IsRemoteLoad)
+            {
+                // 読み込み途中のローカル状態で確定済みの開始時刻を上書きしない。
+                if (_syncedState == STATE_PLAYING) return;
+                if (_syncedState == STATE_PAUSED && _remoteLoadState == REMOTE_LOADING) return;
+
+                // 開始前に旧 Owner が退出した場合は、新 Owner が開始時刻を決める。
+                bool ready = _remoteLoadState == REMOTE_READY;
+                _remoteLoadState = REMOTE_NONE;
+                if (ready && _syncedState == STATE_LOADING)
+                    controller.NowSelectedMediaModule.Play();
+                return;
+            }
 
             Log("Ownership transferred to local player, snapshotting state");
             SnapshotCurrentState();
@@ -606,9 +674,25 @@ namespace Kinel.VideoPlayer.V3.Udon.System.Sync
             EnsureOwnership();
         }
 
+        private void SyncRemoteStart()
+        {
+            if (_remoteLoadState != REMOTE_STARTING) return;
+            if (!controller.IsStream() && _syncedState == STATE_PLAYING)
+            {
+                float expected = CalcExpectedPosition();
+                float duration = controller.GetDuration();
+                controller.SetTime(Mathf.Clamp(expected, 0, duration));
+                Log($"Remote load seek: expected={expected:F2}, duration={duration:F2}");
+            }
+
+            SendCustomEventDelayedFrames(nameof(_ClearRemoteLoad), 1);
+        }
+
         public void _ClearRemoteLoad()
         {
-            _isRemoteLoad = false;
+            // 直前の動画の遅延イベントで、新しい動画の待機を解除しない。
+            if (_remoteLoadState != REMOTE_STARTING) return;
+            _remoteLoadState = REMOTE_NONE;
             Log("Remote load flag cleared");
         }
 

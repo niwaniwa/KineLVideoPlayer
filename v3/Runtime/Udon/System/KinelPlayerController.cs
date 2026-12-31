@@ -19,6 +19,7 @@ namespace Kinel.VideoPlayer.V3.Udon.System
 
         private bool _isReloading;
         public bool IsReloading => _isReloading;
+        private bool _deferPlayOnReady;
 
         public KinelVideoListener[] Listeners { get; private set; } = Array.Empty<KinelVideoListener>();
 
@@ -147,14 +148,21 @@ namespace Kinel.VideoPlayer.V3.Udon.System
             }
         }
 
+        /// <summary>Ready の通知中にリスナーが今回の自動再生だけを保留する。</summary>
+        public void DeferPlayOnReady()
+        {
+            _deferPlayOnReady = true;
+        }
+
         public override void OnKinelVideoReady()
         {
+            _deferPlayOnReady = false;
             foreach (var listener in Listeners)
             {
                 listener.OnKinelVideoReady();
             }
 
-            NowSelectedMediaModule.Play();
+            if (!_deferPlayOnReady) NowSelectedMediaModule.Play();
         }
 
         public override void OnKinelVideoPlay()

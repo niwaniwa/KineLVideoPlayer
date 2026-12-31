@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Removed
 
 ### Fixed
+- 同期再生で先に読み込みを終えた参加者の動画が、Owner の再生開始時に冒頭まで巻き戻る問題を修正 [#198](https://github.com/niwaniwa/KineLVideoPlayer/issues/198)
 
 ### Security
 
