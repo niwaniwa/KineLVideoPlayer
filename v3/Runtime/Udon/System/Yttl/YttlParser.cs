@@ -21,7 +21,8 @@ namespace Kinel.VideoPlayer.V3.Udon.Yttl
 
         private DataDictionary dataJson;
 
-        private YttlManager yttlManager;
+        public bool IsReady => dataJson != null;
+        public YttlManager Manager { get; set; }
 
         public void Start()
         {
@@ -59,6 +60,7 @@ namespace Kinel.VideoPlayer.V3.Udon.Yttl
             }
 
             Log($"{_debugPrefix} 定義データ読み込み完了");
+            if (Manager != null) Manager.OnPostLoadDefineFile();
         }
 
         private bool TryParseDefine(string tagDefineJsonText)

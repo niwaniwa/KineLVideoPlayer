@@ -47,8 +47,8 @@ namespace Kinel.VideoPlayer.V3.Udon.System.Component
         {
             if (controller == null) return;
             if (defaultUrl == null || defaultUrl.Equals(VRCUrl.Empty)) return;
-            // 遅延中に他プレイヤーが再生し始めたケース
-            if (controller.IsPlaying()) return;
+            // 待機中に入力・同期された動画は、読み込み中でも既定 URL で上書きしない。
+            if (controller.IsPlaying() || !VRCUrl.IsNullOrEmpty(controller.GetPlayingUrl())) return;
 
             controller.NowSelectedType = mediaType;
             controller.LoadUrl(defaultUrl);
