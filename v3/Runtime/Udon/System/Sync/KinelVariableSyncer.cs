@@ -1,4 +1,5 @@
-﻿using Kinel.VideoPlayer.V3.Scripts.Attribute;
+﻿using Kinel.VideoPlayer.V3.Core.Playback;
+using Kinel.VideoPlayer.V3.Scripts.Attribute;
 using Kinel.VideoPlayer.V3.Udon.System.Component;
 using UdonSharp;
 using UnityEngine;
@@ -378,7 +379,8 @@ namespace Kinel.VideoPlayer.V3.Udon.System.Sync
             if (SyncedState == STATE_PAUSED)
             {
                 float currentPos = controller.GetTime();
-                SyncedVideoStartGlobalTime = Networking.GetServerTimeInSeconds() - currentPos / _syncedSpeed;
+                SyncedVideoStartGlobalTime = KinelPlaybackClock.GetStartTime(
+                    Networking.GetServerTimeInSeconds(), currentPos, _syncedSpeed);
                 Log($"OnKinelVideoPlay: resume correction, SyncedVideoStartGlobalTime={_syncedVideoStartGlobalTime}");
             }
             else if (SyncedState != STATE_PLAYING)
@@ -480,7 +482,8 @@ namespace Kinel.VideoPlayer.V3.Udon.System.Sync
             EnsureOwnership();
 
             float currentPos = controller.GetTime();
-            SyncedVideoStartGlobalTime = Networking.GetServerTimeInSeconds() - currentPos / speed;
+            SyncedVideoStartGlobalTime = KinelPlaybackClock.GetStartTime(
+                Networking.GetServerTimeInSeconds(), currentPos, speed);
             SyncedSpeed = speed;
             RequestSerialization();
 
@@ -517,7 +520,8 @@ namespace Kinel.VideoPlayer.V3.Udon.System.Sync
             if (_isRemoteAction) return;
             if (!EnsureOwnership()) return;
 
-            SyncedVideoStartGlobalTime = Networking.GetServerTimeInSeconds() - time / _syncedSpeed;
+            SyncedVideoStartGlobalTime = KinelPlaybackClock.GetStartTime(
+                Networking.GetServerTimeInSeconds(), time, _syncedSpeed);
 
             if (_syncedState == STATE_PAUSED)
             {
@@ -653,13 +657,15 @@ namespace Kinel.VideoPlayer.V3.Udon.System.Sync
             if (controller.IsPlaying())
             {
                 SyncedState = STATE_PLAYING;
-                SyncedVideoStartGlobalTime = Networking.GetServerTimeInSeconds() - controller.GetTime() / _syncedSpeed;
+                SyncedVideoStartGlobalTime = KinelPlaybackClock.GetStartTime(
+                    Networking.GetServerTimeInSeconds(), controller.GetTime(), _syncedSpeed);
             }
             else if (controller.IsPaused())
             {
                 SyncedState = STATE_PAUSED;
                 SyncedPausedTime = Networking.GetServerTimeInSeconds();
-                SyncedVideoStartGlobalTime = Networking.GetServerTimeInSeconds() - controller.GetTime() / _syncedSpeed;
+                SyncedVideoStartGlobalTime = KinelPlaybackClock.GetStartTime(
+                    Networking.GetServerTimeInSeconds(), controller.GetTime(), _syncedSpeed);
             }
             else
             {
@@ -682,8 +688,8 @@ namespace Kinel.VideoPlayer.V3.Udon.System.Sync
         /// </summary>
         private float CalcExpectedPosition()
         {
-            return (float)(Networking.GetServerTimeInSeconds() - SyncedVideoStartGlobalTime) * _syncedSpeed +
-                   _localTimeOffset;
+            return KinelPlaybackClock.GetPosition(
+                Networking.GetServerTimeInSeconds(), SyncedVideoStartGlobalTime, _syncedSpeed, _localTimeOffset);
         }
 
         private void DriftCheck()

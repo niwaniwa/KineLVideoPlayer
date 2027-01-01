@@ -134,7 +134,7 @@ jobs:
           echo "unityPackage=${{ env.packageName }}-v${{ steps.bumpup.outputs.next_version }}.unitypackage" >> $GITHUB_ENV
         
       - name: Create Zip
-        run: zip -r "$ZIP_NAME" . -x '.*'
+        run: zip -r "$ZIP_NAME" . -x '.*' 'v3/Tests/*' 'v3/Tests.meta'
         env:
           ZIP_NAME: "${{env.zipFile}}" 
 

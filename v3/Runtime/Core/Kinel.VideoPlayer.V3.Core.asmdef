@@ -1,0 +1,14 @@
+{
+    "name": "Kinel.VideoPlayer.V3.Core",
+    "rootNamespace": "Kinel.VideoPlayer.V3.Core",
+    "references": [],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": true,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": true
+}
