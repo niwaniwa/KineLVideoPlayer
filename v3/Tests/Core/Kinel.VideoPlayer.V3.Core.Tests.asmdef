@@ -1,0 +1,22 @@
+{
+    "name": "Kinel.VideoPlayer.V3.Core.Tests",
+    "rootNamespace": "Kinel.VideoPlayer.V3.Core.Tests",
+    "references": [
+        "GUID:c1fbd0d80595448c9d67c0967d748a0e"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": true,
+    "precompiledReferences": [
+        "nunit.framework.dll"
+    ],
+    "autoReferenced": false,
+    "defineConstraints": [
+        "UNITY_INCLUDE_TESTS"
+    ],
+    "versionDefines": [],
+    "noEngineReferences": true
+}

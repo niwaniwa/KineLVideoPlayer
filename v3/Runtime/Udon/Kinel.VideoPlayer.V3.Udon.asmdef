@@ -2,6 +2,7 @@
     "name":  "Kinel.VideoPlayer.V3.Udon",
     "rootNamespace":  "",
     "references":  [
+                       "GUID:c1fbd0d80595448c9d67c0967d748a0e",
                        "GUID:3c1bc1267eab5884ebe7f232c09ee0d9",
                        "GUID:99835874ee819da44948776e0df4ff1d",
                        "GUID:f51ebe6a0ceec4240a699833d6309b23",

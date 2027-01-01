@@ -1,0 +1,27 @@
+name: Core tests
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+      - name: Run NUnit tests
+        run: >-
+          dotnet test .github/tests/Kinel.VideoPlayer.V3.Core.Tests.csproj
+          --configuration Release
+          -- RunConfiguration.TreatNoTestsAsError=true

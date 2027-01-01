@@ -35,7 +35,7 @@ jobs:
           echo "unityPackage=${{ env.packageName }}-${{ steps.version.outputs.prop }}.unitypackage" >> $GITHUB_ENV
         
       - name: Create Zip
-        run: zip -r "$ZIP_NAME" . -x '.*'
+        run: zip -r "$ZIP_NAME" . -x '.*' 'v3/Tests/*' 'v3/Tests.meta'
         env:
           ZIP_NAME: "${{env.zipFile}}" 
 
